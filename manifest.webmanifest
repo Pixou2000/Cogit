@@ -1,7 +1,8 @@
 {
+  "id": "./",
   "name": "Cogiku",
   "short_name": "Cogiku",
-  "description": "Cogiku — jeu de logique des chiffres et des couleurs",
+  "description": "Cogiku — jeu de logique",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
