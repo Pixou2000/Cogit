@@ -1,3 +1,14 @@
+## V2.6.2 — Production
+
+- Correction des parties fantômes au passage d'une grille de campagne à la suivante.
+- Abandon définitif de la campagne depuis une grille, date et progression des abandons, liste antéchronologique.
+- Comptage des relances dans l'historique et les records des campagnes terminées.
+- Amélioration du parcours de création du profil, du pseudo et de la lisibilité des boutons d'association sur iPhone.
+- Statistiques : identification de l'environnement et de la version, mode des parties historiques.
+- Partage : copie d'un message d'instructions ou du lien seul.
+- Conservation des paramètres PROD, du service worker, des données locales, des profils et des bibliothèques. Pas de changement des règles ni de l'algorithme de synchronisation.
+- Prérequis serveur : vérifier que les mises à jour des lignes Parties et Campagnes ne remplacent pas historical=false par historical=true.
+
 ## Version 2.1.6
 
 - Bibliothèque : 1 608 grilles.
