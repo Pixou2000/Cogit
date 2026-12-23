@@ -1,0 +1,91 @@
+(()=>{'use strict';
+const KEY='cogiku_daily_runs_v1',storage=()=>window.CogitProfiles.storage;
+const clone=x=>JSON.parse(JSON.stringify(x));
+function store(){const v=JSON.parse(storage().getItem(KEY)||'{}');if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Sauvegardes de défi invalides.');return v}
+function get(id){return store()[id]||null}
+function put(c){
+ const all=store(),old=all[c.id];
+ if(old?.daily?.result&&JSON.stringify(old.daily.result)!==JSON.stringify(c.daily.result))throw Error('Résultat du défi déjà enregistré.');
+ all[c.id]=clone(c);storage().setItem(KEY,JSON.stringify(all));
+}
+function entries(){return Object.values(store())}
+// La suite hors défi est une sauvegarde indépendante du résultat scellé.
+const CONT_KEY='cogiku_daily_continuations_v1';
+function continuations(){const v=JSON.parse(storage().getItem(CONT_KEY)||'{}');if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Sauvegardes de poursuite invalides.');return v}
+function continuation(id){return continuations()[id]||null}
+function activeContinuations(identity){
+ if(!identity)return [];
+ return Object.values(continuations()).filter(c=>!c.end&&c.dailyContinuation?.identity===identity&&Array.isArray(c.grids)&&Array.isArray(c.results)).sort((a,b)=>String(b.dailyContinuation.date).localeCompare(String(a.dailyContinuation.date)));
+}
+function putContinuation(c){
+ const source=get(c.id),meta=c.dailyContinuation;
+ if(!source?.daily?.result||!meta||meta.identity!==source.daily.identity||source.daily.result.reason==='completed')throw Error('Poursuite non autorisée.');
+ const all=continuations(),old=all[c.id];
+ if(old?.end&&(!c.end||old.end!==c.end||old.dailyContinuation.outcome!==meta.outcome))throw Error('Campagne déjà terminée.');
+ all[c.id]=clone(c);storage().setItem(CONT_KEY,JSON.stringify(all));
+}
+function makeContinuation(source){
+ if(!source?.daily?.result||source.daily.result.reason==='completed'||source.results.length>=source.grids.length)throw Error('Aucune campagne à poursuivre.');
+ const c=clone(source),d=c.daily;
+ c.dailyContinuation={date:d.date,identity:d.identity,games:clone(d.games||[])};
+ c.name='Campagne du défi du '+d.date.split('-').reverse().join('/');
+ c.definitionId=c.id;c.appVersion='2.6.3';delete c.daily;delete c.end;
+ if(c.current){
+  const cur=c.current;
+  // Une dernière erreur peut faire expirer le défi avant le traitement de la
+  // perte des cœurs. La poursuite doit alors proposer une relance normale.
+  if(cur.gameLost||cur.mistakes>c.heartsStart){
+   const aids=Object.values(cur.clues||{}).filter(x=>x.assisted===true).length;
+   c.failedTime=(c.failedTime||0)+(cur.timerMs||0);c.failedErrors=(c.failedErrors||0)+(cur.mistakes||0);c.failedAids=(c.failedAids||0)+aids;c.failedAttempts=(c.failedAttempts||0)+1;c.failedInterruptions=(c.failedInterruptions||0)+(cur.interruptions||0);
+   if(cur.statGameId&&!c.dailyContinuation.games.some(g=>g.id===cur.statGameId))c.dailyContinuation.games.push({id:cur.statGameId,format:cur.cols+'x'+cur.rows,attemptNumber:cur.attemptNumber,timeMs:Math.max(1,Math.round(cur.timerMs||0)),errors:cur.mistakes||0,aids,clueCount:cur.clueCount,difficulty:null,outcome:'lost',gameMode:'normal',libraryGridId:cur.libraryGridId,date:new Date(cur.gameEnd||Date.now()).toISOString(),interruptions:cur.interruptions});
+   c.current=null;c.waiting='lost';
+  }else{cur.gameCompleted=false;cur.gameLost=false;cur.gameEnd=null;cur.interrupted=true;}
+ }
+ return c;
+}
+function remaining(duration,effective){const ms=Math.max(0,duration-effective),s=Math.ceil(ms/1000);return {text:String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'),urgent:ms<=120000}}
+
+function totals(c,current={}){
+ const sum=k=>c.results.reduce((n,r)=>n+(r[k]||0),0);
+ return {time:sum('time')+(c.failedTime||0)+(c.waiting?0:Math.max(0,current.time||0)),errors:sum('errors')+(c.failedErrors||0)+(c.waiting?0:(current.errors||0)),aids:sum('aids')+(c.failedAids||0)+(c.waiting?0:(current.aids||0))};
+}
+function effective(c,current){const t=totals(c,current);return t.time+t.errors*c.daily.error_penalty_ms}
+function result(c,current,cells,solution,reason){
+ const t=totals(c,current),n=c.results.length,g=c.grids[n],total=g?g.rows*g.cols:0;
+ // Deux valeurs par case : chaque chiffre ou couleur définitive correcte vaut 0,5.
+ // Ni valeurs absentes, ni candidats ne comptent. Le dernier demi-point est celui
+ // qui termine la grille, alors comptabilisée séparément dans results.
+ let correct=0;
+ if(total&&Array.isArray(cells)&&Array.isArray(solution)){
+  for(let i=0;i<total;i++){
+   const v=cells[i],sol=solution[i];if(!v||!sol)continue;
+   if(v.n!=null&&v.n===sol.n)correct++;
+   if(v.c!=null&&v.c===sol.c)correct++;
+  }
+ }
+ const filled=total?Math.min(2*total-1,correct)/2:0;
+ return {reason,completed_grids:n,filled_cells:filled,total_cells:total,play_time_ms:Math.min(c.daily.duration_ms,Math.max(0,Math.round(t.time))),errors:t.errors,aids:t.aids};
+}
+function score(r){const value=typeof r.score==='number'&&Number.isFinite(r.score)?r.score:Math.round((r.completed_grids+(r.total_cells?r.filled_cells/r.total_cells:0))*100)/100;return value.toFixed(2)}
+// Verrou navigateur par profil/run. Le verrou natif est libéré à la fermeture.
+let unlock=null,heldId=null,leaseTimer=null,leaseOwner=null,leaseKey=null;
+async function acquire(id){
+ if(heldId===id)return;
+ if(heldId)throw Error('Un défi est déjà ouvert dans cet onglet.');
+ const name='cogiku-daily-'+id;
+ if(navigator.locks?.request){
+   await new Promise((resolve,reject)=>{navigator.locks.request(name,{ifAvailable:true},lock=>{if(!lock){reject(Error('Ce défi est déjà ouvert dans un autre onglet.'));return;}heldId=id;resolve();return new Promise(done=>{unlock=done})}).catch(reject)});
+ }else{
+   const key='cogiku_daily_lock_'+id,owner=crypto.randomUUID();
+   function read(){try{return JSON.parse(storage().getItem(key)||'null')}catch{return null}}
+   const old=read();if(old&&old.until>Date.now())throw Error('Ce défi est déjà ouvert dans un autre onglet. Réessaie dans quelques secondes.');
+   const renew=()=>storage().setItem(key,JSON.stringify({owner,until:Date.now()+15000}));renew();
+   await new Promise(r=>setTimeout(r,80));if(read()?.owner!==owner)throw Error('Ce défi est déjà ouvert dans un autre onglet.');
+   heldId=id;leaseOwner=owner;leaseKey=key;leaseTimer=setInterval(()=>{if(read()?.owner===owner)renew();else{release();window.CDLDailyLockLost?.()}},3000);
+   unlock=()=>{clearInterval(leaseTimer);if(read()?.owner===owner)storage().removeItem(key)};
+ }
+}
+function release(){const fn=unlock;unlock=null;heldId=null;leaseOwner=null;leaseKey=null;if(fn)fn()}
+function held(id){if(heldId!==id)return false;if(!leaseKey)return true;try{return JSON.parse(storage().getItem(leaseKey)||'null')?.owner===leaseOwner}catch{return false}}
+window.CogitDailyGame={get,put,entries,continuation,activeContinuations,putContinuation,makeContinuation,remaining,totals,effective,result,score,acquire,release,held};
+})();
