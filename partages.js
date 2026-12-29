@@ -46,14 +46,14 @@ window.CogitPartages=Object.freeze({
   compareMatrix:(share_id,steps,include_summary)=>call('share_compare_campaign_matrix',{share_id,steps,include_summary}),
   dailyToday:async()=>{
     const r=await call('daily_today'),d=r.definition;
-    if(r.daily_version!=='2.6.3'||!d||!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||!/^L-\d{4}$/.test(d.campaign_code)||d.mode!=='normal'||!Array.isArray(d.grid_ids)||d.grid_ids.length!==7||typeof d.negative_enabled!=='boolean'||d.duration_ms!==1200000||![15000,30000].includes(d.error_penalty_ms))throw Error('Définition du défi invalide.');
+    if(r.daily_version!=='2.6.3'||!d||!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||!/^L-\d{4}$/.test(d.campaign_code)||d.mode!=='normal'||!Array.isArray(d.grid_ids)||d.grid_ids.length!==7||typeof d.negative_enabled!=='boolean'||d.duration_ms!==1200000||![15000,20000,30000].includes(d.error_penalty_ms))throw Error('Définition du défi invalide.');
     return r;
   },
   dailyIdentity:()=>{const a=auth();return [a.player,a.kind,a.device||a.player].join(':')},
   dailyMy:async()=>{const r=await call('daily_my');if(r.participation_version!=='2.6.3'||!Array.isArray(r.participations)||!r.definition)throw Error('Serveur défi incompatible.');return r;},
   dailyJoin:async date=>{const r=await call('daily_join',{date});if(r.participation_version!=='2.6.3'||!r.participation?.allowed_here||r.participation.date!==date)throw Error('Inscription défi invalide.');return r;},
   dailyBegin:async(data)=>{const r=await call('daily_begin',data);if(r.play_version!=='2.6.3'||r.participation?.status!=='in_progress')throw Error('Serveur défi incompatible.');return r;},
-  dailyRanking:async date=>{const r=await call('daily_ranking',{date});if(r.ranking_version!=='2.6.3'||r.date!==date||!Array.isArray(r.ranking)||r.total!==r.ranking.length||![15000,30000].includes(r.error_penalty_ms)||r.ranking.filter(x=>x.mine===true).length!==1)throw Error('Serveur classement incompatible.');return r;},
+  dailyRanking:async date=>{const r=await call('daily_ranking',{date});if(r.ranking_version!=='2.6.3'||r.date!==date||!Array.isArray(r.ranking)||r.total!==r.ranking.length||![15000,20000,30000].includes(r.error_penalty_ms)||r.ranking.filter(x=>x.mine===true).length!==1)throw Error('Serveur classement incompatible.');return r;},
   dailyFinish:async(data)=>{const r=await call('daily_finish',data);if(r.play_version!=='2.6.3'||!r.result)throw Error('Serveur défi incompatible.');return r;},
   notifications:()=>call('share_notifications'),
   readNotification:event_id=>call('share_notification_read',{event_id})
@@ -82,7 +82,7 @@ dailyStatus.textContent='Vérifie le défi du jour sans inscrire le joueur.';
 dailyPanel.append(dailyHeading,dailyButton,dailyStatus);document.getElementById('advanced-screen').append(dailyPanel);
 dailyButton.onclick=async()=>{
  dailyButton.disabled=true;dailyStatus.textContent='Chargement…';
- try{const r=await window.CogitPartages.dailyToday(),d=r.definition;const date=d.date.split('-').reverse().join('/');dailyStatus.textContent='Défi du '+date+' · '+d.campaign_code+'\n7 grilles · Normal · 20 minutes\n'+(d.negative_enabled?'Avec indices négatifs':'Sans indices négatifs')+'\nPénalité par erreur : '+d.error_penalty_ms/1000+' s';}
+ try{const r=await window.CogitPartages.dailyToday(),d=r.definition;const date=d.date.split('-').reverse().join('/');dailyStatus.textContent='Défi du '+date+' · '+d.campaign_code+'\n7 grilles · Normal · 20 minutes\n'+(d.negative_enabled?'Avec indices négatifs':'Sans indices négatifs')+'\nPénalité par erreur : '+d.error_penalty_ms/1000+' s'+(d.aid_penalty_ms?' · par aide : '+d.aid_penalty_ms/1000+' s':'');}
  catch(e){dailyStatus.textContent='Échec : '+(e.name==='AbortError'?'délai de réponse dépassé':e.message);}
  finally{dailyButton.disabled=false;}
 };
