@@ -250,10 +250,10 @@ function launch(p){
  if(joining)return;joining=true;primeFirebase();const progress=t=>{if(status&&dialog===d)status.textContent=t};progress(p.status==='registered'?'Chargement des grilles…':'Reprise du défi…');
  window.CDLDailyLaunch(p,progress).then(()=>{if(dialog===d)d?.close()}).catch(e=>{if(status)status.textContent=e.message;else alert(e.message)}).finally(()=>{joining=false});
 }
-function rule(p){const error_penalty_ms=p.definition?.error_penalty_ms??p.error_penalty_ms??15000;return {error_penalty_ms,aid_penalty_ms:p.definition?.aid_penalty_ms??p.aid_penalty_ms??(error_penalty_ms===20000?10000:0),duration_ms:p.definition?.duration_ms??1200000}}
+function rule(p){const error_penalty_ms=p.definition?.error_penalty_ms??p.error_penalty_ms??15000;return {error_penalty_ms,aid_penalty_ms:p.definition?.aid_penalty_ms??p.aid_penalty_ms??(error_penalty_ms===20000?10000:0),duration_ms:p.definition?.duration_ms??p.duration_ms??1200000}}
 function penalties(p){return window.CogitDailyGame.penalties(p.result,rule(p))}
 function duration(ms){if(!Number.isFinite(ms))return '—';const sec=Math.floor(Math.max(0,ms)/1000);return String(Math.floor(sec/60)).padStart(2,'0')+"'"+String(sec%60).padStart(2,'0')+'"'}
-function effective(p){const r=p.result;return r.effective_time_ms??Math.min(1200000,r.play_time_ms+penalties(p))}
+function effective(p){return window.CogitDailyGame.finalTime(p.result,rule(p))}
 function describeResult(p){const r=p.result;if(!r)return '';return 'Score : '+window.CogitDailyGame.score(r,rule(p))+' pts / '+duration(effective(p))}
 function ownResult(date){
  const p=data?.participations?.find(x=>x.date===date&&finished(x)&&x.result);
@@ -322,7 +322,7 @@ async function loadRanking(forceSheets=false){
  }catch(e){if(!active())return;rankCache.delete(date);rankState={error:e.message}}
  if(active())renderDialog();
 }
-function rankScoreTime(r,d){return window.CogitDailyGame.score(r,d)+' pts / '+duration(r.effective_time_ms)}
+function rankScoreTime(r,d){return window.CogitDailyGame.score(r,d)+' pts / '+duration(window.CogitDailyGame.finalTime(r,d))}
 function comparison(body,r){
  const caption=node('p','Temps de jeu · erreurs / aides');caption.className='daily-comparison-legend';body.append(caption);
  const wrap=node('div');wrap.className='records-table daily-comparison';const t=node('table'),head=node('thead'),h=node('tr'),tb=node('tbody');
@@ -394,7 +394,7 @@ function renderDialog(){
    const heading=node('div');heading.className='daily-history-heading';heading.append(node('strong',labelDate(p.date)));
    const actions=node('div');actions.className='daily-history-actions';
    const status=node('p',statusLabel(p)||'Inscription enregistrée');status.hidden=finished(p)&&!!p.result&&!p.pending;
-   if(finished(p)){if(p.result){const score=node('span',rankScoreTime({...p.result,effective_time_ms:effective(p)},rule(p)));score.className='daily-history-score';heading.append(score);}resultActions(actions,p);continuationAction(actions,p);}
+   if(finished(p)){if(p.result){const score=node('span',rankScoreTime(p.result,rule(p)));score.className='daily-history-score';heading.append(score);}resultActions(actions,p);continuationAction(actions,p);}
    else if(p.allowed_here)actions.append(button(p.status==='registered'?'Commencer':'Reprendre',()=>launch(p)));
    row.append(heading);if(!status.hidden)row.append(status);if(actions.childElementCount)row.append(actions);body.append(row);
   }

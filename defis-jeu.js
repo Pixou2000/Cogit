@@ -60,7 +60,7 @@ function makeContinuation(source){
  const c=clone(source),d=c.daily;
  c.dailyContinuation={date:d.date,identity:d.identity,games:clone(d.games||[])};
  c.name='Campagne du défi du '+d.date.split('-').reverse().join('/');
- c.definitionId=c.id;c.appVersion='2.7.0.5';delete c.daily;delete c.end;
+ c.definitionId=c.id;c.appVersion='2.7.0.6';delete c.daily;delete c.end;
  if(c.current){
   const cur=c.current;
   // Une dernière erreur peut faire expirer le défi avant le traitement de la
@@ -122,6 +122,9 @@ function details(c){
  else if(time||errors||aids||r.filled_cells)rows.push({time_ms:time,errors,aids});
  return rows;
 }
+// Temps final affiché : le plafond du défi tant que les sept grilles ne sont pas terminées.
+// Les mesures de jeu, les pénalités et les résultats serveur restent intacts.
+function finalTime(r,d={}){const limit=d.duration_ms??1200000;return Number.isInteger(r.completed_grids)&&r.completed_grids>=0&&r.completed_grids<7?limit:r.effective_time_ms??Math.min(limit,r.play_time_ms+penalties(r,d));}
 function score(r,d={}){const base=r.completed_grids+(r.total_cells?r.filled_cells/r.total_cells:0);const effective=r.effective_time_ms??Math.min(d.duration_ms??1200000,r.play_time_ms+penalties(r,d));const value=typeof r.score==='number'&&Number.isFinite(r.score)?r.score:r.reason==='completed'&&d.error_penalty_ms===20000?7+3*Math.max(0,1200000-effective)/780000:base;return (Math.round(value*100)/100).toFixed(2)}
 // Verrou navigateur par profil/run. Le verrou natif est libéré à la fermeture.
 let unlock=null,heldId=null,leaseTimer=null,leaseOwner=null,leaseKey=null;
@@ -143,5 +146,5 @@ async function acquire(id){
 }
 function release(){const fn=unlock;unlock=null;heldId=null;leaseOwner=null;leaseKey=null;if(fn)fn()}
 function held(id){if(heldId!==id)return false;if(!leaseKey)return true;try{return JSON.parse(storage().getItem(leaseKey)||'null')?.owner===leaseOwner}catch{return false}}
-window.CogitDailyGame={get,put,entries,preloadStatus,preloadGrids,loadGrids,resetPreload,continuation,activeContinuations,putContinuation,makeContinuation,remaining,totals,aidPenalty,penalties,effective,result,details,score,acquire,release,held};
+window.CogitDailyGame={get,put,entries,preloadStatus,preloadGrids,loadGrids,resetPreload,continuation,activeContinuations,putContinuation,makeContinuation,remaining,totals,aidPenalty,penalties,effective,result,details,finalTime,score,acquire,release,held};
 })();
