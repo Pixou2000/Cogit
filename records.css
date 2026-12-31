@@ -73,3 +73,8 @@
 .rec-topbar h2{margin:0;min-width:0;overflow-wrap:anywhere}
 .rec-topbar button{flex:none;white-space:nowrap;padding:7px 9px;font-size:.9rem}
 .rec-full .rec-new{scroll-margin-top:64px}
+
+/* Le numéro est un lien vers la fiche de la grille, sans élargir le tableau. */
+.rec-table .rec-grid-link{display:block;width:100%;margin:0;padding:0;border:0;background:transparent;color:#185994;-webkit-text-fill-color:#185994;text-decoration:underline;text-underline-offset:2px;white-space:nowrap;font-family:inherit;font-weight:600;line-height:inherit;cursor:pointer}
+.rec-table .rec-grid-link:disabled{opacity:.55;cursor:wait}
+.rec-new .rec-grid-link{color:#116c3e;-webkit-text-fill-color:#116c3e}

@@ -1,4 +1,4 @@
-/* Cogiku V2.7.0.8 — records personnels et communautaires. */
+/* Cogiku V2.7.0.11 — records personnels et communautaires. */
 (()=>{'use strict';
 const GROUPS=[['2x3','3x2'],['3x3'],['3x4','4x3'],['4x4'],['4x5','5x4'],['5x5'],['5x6']];
 const PERIODS=[['7','7 jours'],['30','30 jours'],['12m','12 mois'],['all','Toujours']];
@@ -105,6 +105,7 @@ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefi
 const button=(text,action)=>{const b=node('button',text);b.type='button';b.onclick=action;return b};
 let hooks,dialog=null,remote=null,loading=null,requestVersion=0,source='local',readMs=null,actor=null,playerKey=null;
 let pendingAnnouncements=new Map(),polling=false,lastPoll=0,timer=null;
+let recordGridRequest=null;
 const state={format:'2x3',period:'all',view:'both',focus:null,announcements:[],current:0};
 function myRows(){
  const games=hooks.games(),attempts=hooks.attempts(games);
@@ -122,6 +123,16 @@ function compactDate(row){
  if(Number.isFinite(row.date)&&row.date>0)return new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'2-digit'}).format(row.date);
  return '—';
 }
+async function previewRecordGrid(gridId,control){
+ const owner=dialog,profile=profileIdentity();
+ if(!owner?.open||typeof hooks.previewGrid!=='function'||recordGridRequest?.owner===owner)return;
+ const request={owner};recordGridRequest=request;
+ const current=()=>recordGridRequest===request&&dialog===owner&&owner.open&&profileIdentity()===profile;
+ control.disabled=true;control.setAttribute('aria-busy','true');
+ try{await hooks.previewGrid(gridId,current,()=>{if(dialog===owner&&owner.open)owner.close()});}
+ catch(e){if(current())alert('Impossible d’ouvrir la grille : '+e.message)}
+ finally{if(recordGridRequest===request)recordGridRequest=null;control.disabled=false;control.setAttribute('aria-busy','false')}
+}
 function renderTable(rows,personal,focus=state.focus,emptyText='Aucun record.'){
  const table=node('table',undefined,'rec-table'+(personal?'':' rec-community'));
  const head=table.createTHead().insertRow();
@@ -135,7 +146,10 @@ function renderTable(rows,personal,focus=state.focus,emptyText='Aucun record.'){
   if(personal)rankCell.append(node('small',Number.isInteger(r.rank)?'('+r.rank+')':'—','rec-community-rank'));
   else{const pseudo=node('small',r.pseudo,'rec-pseudo');pseudo.setAttribute('title',r.pseudo);rankCell.append(pseudo);}
   const name=tr.insertCell();
-  name.append(node('span',hooks.gridName(r.gridId),'rec-grid'));
+  const gridLabel=hooks.gridName(r.gridId);
+  if(typeof hooks.previewGrid==='function'){
+   const link=button(gridLabel,()=>void previewRecordGrid(r.gridId,link));link.className='rec-grid rec-grid-link';link.setAttribute('aria-label','Afficher la grille '+gridLabel);name.append(link);
+  }else name.append(node('span',gridLabel,'rec-grid'));
   name.append(node('span',compactDate(r),'rec-date'));
   const result=tr.insertCell();
   const meta=node('small',undefined,'rec-meta');
@@ -247,7 +261,7 @@ function load(force=false){
 function open(refresh=true){
  if(!dialog){
   dialog=node('dialog',undefined,'rec-dialog');document.body.append(dialog);
-  dialog.addEventListener('close',()=>{dialog.remove();dialog=null;state.focus=null;state.announcements=[]});
+  dialog.addEventListener('close',()=>{if(recordGridRequest?.owner===dialog)recordGridRequest=null;dialog.remove();dialog=null;state.focus=null;state.announcements=[]});
   dialog.showModal();
  }
  if(refresh)load(true);render();
