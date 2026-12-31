@@ -62,3 +62,8 @@
 .rec-table:not(.rec-community) tbody tr:not(.rec-new):not(.rec-mine){background:#fff8e9}
 .rec-table.rec-community thead{background:#e5edf8}
 .rec-table.rec-community tbody tr:not(.rec-new):not(.rec-mine){background:#f1f5fb}
+
+/* Community loading: personal records and cached rankings remain visible. */
+.rec-hourglass{display:inline-block;margin-left:.25em;font-size:.9em;transform-origin:50% 50%;animation:rec-hourglass-turn 1.6s ease-in-out infinite;vertical-align:baseline}
+@keyframes rec-hourglass-turn{0%,15%{transform:rotate(0deg)}50%,65%{transform:rotate(180deg)}100%{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.rec-hourglass{animation:none}}

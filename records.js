@@ -1,4 +1,4 @@
-/* Cogiku V2.7.0.3 — records personnels et communautaires. */
+/* Cogiku V2.7.0.5 — records personnels et communautaires. */
 (()=>{'use strict';
 const GROUPS=[['2x3','3x2'],['3x3'],['3x4','4x3'],['4x4'],['4x5','5x4'],['5x5'],['5x6']];
 const PERIODS=[['7','7 jours'],['30','30 jours'],['12m','12 mois'],['all','Toujours']];
@@ -122,7 +122,7 @@ function compactDate(row){
  if(Number.isFinite(row.date)&&row.date>0)return new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'2-digit'}).format(row.date);
  return '—';
 }
-function renderTable(rows,personal,focus=state.focus){
+function renderTable(rows,personal,focus=state.focus,emptyText='Aucun record.'){
  const table=node('table',undefined,'rec-table'+(personal?'':' rec-community'));
  const head=table.createTHead().insertRow();
  for(const h of ['Rg','Grille','Jeu']){const th=node('th',h);if(!personal&&h==='Rg')th.setAttribute('aria-label','Rang et pseudo');head.append(th);}
@@ -148,7 +148,7 @@ function renderTable(rows,personal,focus=state.focus){
   if(values!==meta)meta.append(values);
   result.append(node('strong',time(r.timeMs),'rec-time'),meta);
  }
- if(!rows.length){const td=body.insertRow().insertCell();td.colSpan=3;td.className='rec-empty';td.textContent='Aucun record.';}
+ if(!rows.length){const td=body.insertRow().insertCell();td.colSpan=3;td.className='rec-empty';td.textContent=emptyText;}
  return table;
 }
 function switchFocus(n){
@@ -198,7 +198,13 @@ function render(){
  }
  const community=node('section',undefined,'rec-section');
  const shown=state.view==='full'?m.top50:window10(m.top50,focus);
- community.append(node('h3',state.view==='full'?'Communauté · Top 50':shown.length&&shown[0].rank!==1?'Communauté · '+shown[0].rank+'–'+shown.at(-1).rank:'Communauté · 10'),renderTable(shown,false,focus));
+ const communityLoading=source==='pending';
+ const communityTitle=node('h3',state.view==='full'?'Communauté · Top 50':shown.length&&shown[0].rank!==1?'Communauté · '+shown[0].rank+'–'+shown.at(-1).rank:'Communauté · 10');
+ if(communityLoading){
+  const hourglass=node('span','⌛','rec-hourglass');hourglass.setAttribute('role','status');hourglass.setAttribute('aria-label','Chargement du classement communautaire');communityTitle.append(hourglass);
+ }
+ const emptyText=communityLoading?'Chargement…':remote?'Aucun record.':'Classement indisponible.';
+ community.append(communityTitle,renderTable(shown,false,focus,emptyText));
  columns.append(community);content.append(columns);
  if(state.view==='both')content.append(node('p','( ) : rang communautaire, même au-delà de 50. — : performance non classée dans la communauté.','rec-legend'));
  const actions=node('div',undefined,'rec-controls');
@@ -228,6 +234,7 @@ function load(force=false){
  }).catch(()=>{if(v===requestVersion){source='local'}}).finally(()=>{
   if(v===requestVersion){loading=null;render()}
  });
+ render();
  return loading;
 }
 function open(refresh=true){
@@ -335,7 +342,7 @@ async function poll(){
  }finally{polling=false;cleanup()}
 }
 function init(h){
- hooks=h;$('home-records').onclick=()=>show();$('stats-records-open').onclick=()=>show();
+ hooks=h;$('home-records').onclick=()=>show();
  if(typeof setInterval==='function'&&!timer)timer=setInterval(()=>void poll(),3000);
 }
 window.CogikuRecords=Object.freeze({...core,init,show,announce});
