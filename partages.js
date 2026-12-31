@@ -50,10 +50,12 @@ window.CogitPartages=Object.freeze({
     return r;
   },
   dailyIdentity:()=>{const a=auth();return [a.player,a.kind,a.device||a.player].join(':')},
-  dailyMy:async()=>{const r=await call('daily_my');if(r.participation_version!=='2.6.3'||!Array.isArray(r.participations)||!r.definition)throw Error('Serveur défi incompatible.');return r;},
+  dailyMy:async()=>{const r=await call('daily_my');if(!['2.6.3','2.7.0 PROD'].includes(r.participation_version)||!Array.isArray(r.participations)||!r.definition)throw Error('Serveur défi incompatible.');return r;},
   dailyJoin:async date=>{const r=await call('daily_join',{date});if(r.participation_version!=='2.6.3'||!r.participation?.allowed_here||r.participation.date!==date)throw Error('Inscription défi invalide.');return r;},
   dailyBegin:async(data)=>{const r=await call('daily_begin',data);if(r.play_version!=='2.6.3'||r.participation?.status!=='in_progress')throw Error('Serveur défi incompatible.');return r;},
   dailyRanking:async date=>{const r=await call('daily_ranking',{date});if(r.ranking_version!=='2.6.3'||r.date!==date||!Array.isArray(r.ranking)||r.total!==r.ranking.length||![15000,20000,30000].includes(r.error_penalty_ms)||r.ranking.filter(x=>x.mine===true).length!==1)throw Error('Serveur classement incompatible.');return r;},
+  recordsPrepare:firebase_id_token=>call('records_prepare',{firebase_id_token}),
+  recordsRefresh:()=>call('records_refresh'),
   dailyFirebasePrepare:(dates,firebase_id_token)=>call('daily_firebase_prepare',{dates,firebase_id_token}),
   dailyFinish:async(data)=>{const r=await call('daily_finish',data);if(r.play_version!=='2.6.3'||!r.result)throw Error('Serveur défi incompatible.');return r;},
   notifications:()=>call('share_notifications'),

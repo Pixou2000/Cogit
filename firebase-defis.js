@@ -107,7 +107,7 @@ function decode(data,date,g,own){
  const published=data?.published_at?.toMillis?.(),expires=data?.valid_until?.toMillis?.();
  assert(data?.ready===true&&Number.isFinite(published)&&Number.isFinite(expires)&&expires>now()&&expires-published<=300000&&published<=now()+30000&&typeof data.payload==='string','Miroir expiré ou invalide.');
  const r=JSON.parse(data.payload);
- assert(r.date===date&&[15000,20000,30000].includes(r.error_penalty_ms)&&[0,10000].includes(r.aid_penalty_ms)&&Array.isArray(r.ranking)&&r.total===r.ranking.length&&r.total>0,'Classement incompatible.');
+ assert(r.date===date&&[15000,20000,30000].includes(r.error_penalty_ms)&&[0,10000,30000].includes(r.aid_penalty_ms)&&Array.isArray(r.ranking)&&r.total===r.ranking.length&&r.total>0,'Classement incompatible.');
  const seen=new Set();
  const ranking=r.ranking.map(p=>{
   assert(/^[a-f0-9]{64}$/.test(p.row_key||'')&&!seen.has(p.row_key)&&typeof p.pseudo==='string'&&Number.isInteger(p.rank)&&p.rank>=1&&p.rank<=r.total&&numeric.every(k=>Number.isFinite(p[k])&&p[k]>=0)&&p.completed_grids<=7,'Ligne de classement invalide.');
@@ -140,5 +140,62 @@ async function read(date,actor,own){
   return null;
  }finally{clearTimeout(timer);}
 }
-window.CogitFirebase=Object.freeze({available,warm,read,reset,invalidate,prime,finishToken,acceptFinishGrant});
+// Records : un seul droit, lié à l'identité Cogiku et à cette session Firebase.
+const RECORDS_ROOT='records_prod_v1',RECORDS_PERSONAL='records_prod_personal_v1';
+const RECORDS_VERSION='2.7.0 PROD 1';
+const RECORD_PERIODS=['7','30','12m','all'],RECORD_FORMATS=['2x3','3x3','3x4','4x4','4x5','5x5','5x6'];
+function recordsReply(r){
+ assert(r?.success===true&&r.test_mode===false&&r.records_version===RECORDS_VERSION,'Serveur records incompatible.');
+ return r;
+}
+function recordsPayload(snap,version){
+ assert(snap.exists(),'Instantané records absent.');
+ const d=snap.data();
+ assert(typeof d.payload==='string'&&typeof d.generation==='string'&&d.generation,'Instantané records invalide.');
+ const p=JSON.parse(d.payload);
+ assert(p.version===version&&p.generation===d.generation&&Number.isSafeInteger(p.generatedAt)&&p.generatedAt>0&&p.periods,'Génération records invalide.');
+ return p;
+}
+function mergeRecords(root,own,key){
+ assert(!own||(own.generation===root.generation&&own.generatedAt===root.generatedAt&&own.playerKey===key),'Génération records non concordante.');
+ const periods={};
+ for(const period of RECORD_PERIODS){
+  periods[period]={};
+  for(const format of RECORD_FORMATS){
+   const d=root.periods[period]?.[format],rows=own?own.periods[period]?.[format]:[];
+   assert(d&&Number.isSafeInteger(d.total)&&Array.isArray(d.top50)&&!('personal' in d)&&Array.isArray(rows)&&rows.every(r=>r.playerKey===key),'Catégorie records invalide.');
+   periods[period][format]={total:d.total,top50:d.top50,personal:rows.length?{[key]:rows}:{}};
+  }
+ }
+ return {version:'records-real-prod-v1',generatedAt:root.generatedAt,periods};
+}
+async function recordsSnapshot(actor,config){
+ const s=start(actor,config);if(!s||!navigator.onLine)return null;
+ if(s.recordsJob)return s.recordsJob;
+ s.recordsJob=(async()=>{
+  await connect(s);check(s);
+  for(let attempt=0;attempt<2;attempt++){
+   try{
+    if(!s.recordsGrant||s.recordsGrant.expires_at<=now()+30000){
+     const token=await s.user.getIdToken();check(s);
+     const r=recordsReply(await API().recordsPrepare(token));check(s);
+     const g=r.grant;
+     assert(/^[a-f0-9]{64}$/.test(g?.player_key||'')&&Number.isFinite(g.expires_at)&&g.expires_at>now(),'Droit records invalide.');
+     s.recordsGrant=g;
+    }else if(attempt===0){recordsReply(await API().recordsRefresh());check(s);}
+    const key=s.recordsGrant.player_key,t=performance.now();
+    const [globalSnap,personalSnap]=await Promise.all([
+     s.F.getDocFromServer(s.F.doc(s.db,RECORDS_ROOT,'community')),
+     s.F.getDocFromServer(s.F.doc(s.db,RECORDS_PERSONAL,key))
+    ]);
+    check(s);
+    const root=recordsPayload(globalSnap,'records-prod-v1');
+    const own=personalSnap.exists()?recordsPayload(personalSnap,'records-personal-prod-v1'):null;
+    return {payload:mergeRecords(root,own,key),playerKey:key,read_ms:Math.round(performance.now()-t)};
+   }catch(e){if(!active(s))throw e;s.recordsGrant=null;if(attempt===1)throw e;}
+  }
+ })().catch(()=>null).finally(()=>{s.recordsJob=null;});
+ return s.recordsJob;
+}
+window.CogitFirebase=Object.freeze({available,warm,read,reset,invalidate,prime,finishToken,acceptFinishGrant,recordsSnapshot});
 })();

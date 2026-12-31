@@ -1,6 +1,6 @@
 const PREFIX = 'cogiku-prod-';
-const CACHE_NAME = PREFIX + '2.6.6';
-const ASSETS = ["./", "./index.html", "./statistics.js?v=2.6.6", "./profiles.js?v=2.6.6", "./sync.js?v=2.6.6", "./partages.js?v=2.6.6", "./partages-grilles.js?v=2.6.6", "./partages-campagnes.js?v=2.6.6", "./partages-notifications.js?v=2.6.6", "./defis.js?v=2.6.6", "./firebase-defis.js?v=2.6.6", "./defis-jeu.js?v=2.6.6", "./campagnes.json", "./manifest.webmanifest", "./cogiku-icon-192.png", "./cogiku-icon-512.png", "./grilles/2x3.json", "./grilles/3x3.json", "./grilles/3x4.json", "./grilles/4x4.json", "./grilles/4x5.json", "./grilles/5x5.json", "./grilles/5x6.json", "./grilles/3x2.json", "./grilles/4x3.json", "./grilles/5x4.json"];
+const CACHE_NAME = PREFIX + '2.7.0';
+const ASSETS = ["./", "./index.html", "./records.js?v=2.7.0", "./update.js?v=2.7.0", "./records.css?v=2.7.0", "./statistics.js?v=2.7.0", "./profiles.js?v=2.6.6", "./sync.js?v=2.7.0", "./partages.js?v=2.7.0", "./partages-grilles.js?v=2.6.6", "./partages-campagnes.js?v=2.6.6", "./partages-notifications.js?v=2.6.6", "./defis.js?v=2.7.0", "./firebase-defis.js?v=2.7.0", "./defis-jeu.js?v=2.7.0", "./campagnes.json", "./manifest.webmanifest", "./cogiku-icon-192.png", "./cogiku-icon-512.png", "./grilles/2x3.json", "./grilles/3x3.json", "./grilles/3x4.json", "./grilles/4x4.json", "./grilles/4x5.json", "./grilles/5x5.json", "./grilles/5x6.json", "./grilles/3x2.json", "./grilles/4x3.json", "./grilles/5x4.json"];
 self.addEventListener('install', event => {
  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
@@ -10,6 +10,10 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
  const url = new URL(event.request.url);
  if (event.request.method !== 'GET' || !url.href.startsWith(self.registration.scope)) return;
+ // Le manifeste de version n'est jamais servi depuis le cache.
+ if (url.pathname === new URL('version.json', self.registration.scope).pathname) {
+  event.respondWith(fetch(event.request, {cache:'no-store'}));return;
+ }
  event.respondWith((async () => {
   const cache = await caches.open(CACHE_NAME);
   // Bibliothèques immuables pour cette version du jeu, déjà préchargées.
