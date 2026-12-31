@@ -1,4 +1,4 @@
-/* Cogiku V2.7.0.11 — records personnels et communautaires. */
+/* Cogiku V2.7.0.12 — records personnels et communautaires. */
 (()=>{'use strict';
 const GROUPS=[['2x3','3x2'],['3x3'],['3x4','4x3'],['4x4'],['4x5','5x4'],['5x5'],['5x6']];
 const PERIODS=[['7','7 jours'],['30','30 jours'],['12m','12 mois'],['all','Toujours']];
@@ -84,6 +84,13 @@ function serverModel(data,playerKey,format,period){
 // Le classement communautaire reste strictement le résultat publié. La
 // colonne personnelle réunit aussi les victoires locales jamais partagées.
 const scoreCompare=(a,b)=>a.attempt-b.attempt||a.aids-b.aids||a.errors-b.errors||a.timeMs-b.timeMs;
+// Une première performance ou une égalité ne bat pas un record précédent.
+function beatsPersonalBest(candidate,previous){
+ const format=category(candidate.format||candidate.gridId?.split('-')[0]);
+ const same=previous.filter(r=>category(r.format||r.gridId?.split('-')[0])===format);
+ return !!format&&same.length>0&&same.every(r=>scoreCompare(candidate,r)<0);
+}
+
 function personalModel(data,playerKey,format,period,local,now){
  const server=serverModel(data,playerKey,format,period);
  const ownBest=rank(local,format,period,now);
@@ -98,7 +105,7 @@ function personalModel(data,playerKey,format,period,local,now){
    a.date-b.date||a.id.localeCompare(b.id)));
  return {...server,personal:sorted.slice(0,10).map((r,i)=>({...r,personalRank:i+1}))};
 }
-const core={GROUPS,PERIODS,category,label,personalRows,cutoff,compare,rank,model,window10,qualifying,decodeSnapshot,serverModel,personalModel,confirmed};
+const core={GROUPS,PERIODS,category,label,personalRows,cutoff,compare,rank,model,window10,qualifying,decodeSnapshot,serverModel,personalModel,confirmed,beatsPersonalBest};
 if(typeof module!=='undefined'&&module.exports){module.exports=core;return;}
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
@@ -258,9 +265,9 @@ function load(force=false){
  render();
  return loading;
 }
-function open(refresh=true){
+function open(refresh=true,celebrate=false){
  if(!dialog){
-  dialog=node('dialog',undefined,'rec-dialog');document.body.append(dialog);
+  dialog=node('dialog',undefined,'rec-dialog'+(celebrate?' celebration-confetti':''));document.body.append(dialog);
   dialog.addEventListener('close',()=>{if(recordGridRequest?.owner===dialog)recordGridRequest=null;dialog.remove();dialog=null;state.focus=null;state.announcements=[]});
   dialog.showModal();
  }
@@ -309,19 +316,21 @@ function deliver(){
  if(!hooks.canAnnounce?.())return;
  for(const p of found)p.shown=true;
  Object.assign(state,{format:found[0].format,period:'all',view:'both',focus:found[0].id,announcements:found,current:0});
- open(false);
+ open(false,found.some(p=>p.beatPersonalBest));
 }
 async function announce(ids){
  const profile=profileIdentity(),id=identity(),batch={};
  if(!profile)return false;
  for(const [key,p] of pendingAnnouncements)if(p.profile!==profile||p.until<Date.now())pendingAnnouncements.delete(key);
- const own=new Map(myRows().map(r=>[r.id,r]));
+ const local=myRows(),own=new Map(local.map(r=>[r.id,r])),newIds=new Set(ids);
+ const priorLocal=local.filter(r=>!newIds.has(r.id));
  const shared=!!id&&!!hooks.consent?.();
  let player=null;try{if(shared)player=hooks.playerId?.();}catch{}
  const created=[];
  for(const game of new Set(ids)){
   const r=own.get(game);if(!r||pendingAnnouncements.has(game))continue;
-  const p={id:game,format:category(r.format),profile,actor:id,batch,until:Date.now()+5*60000,shown:false,key:null,status:player?'pending':hooks.consent?.()?'expired':'private'};
+  const previousServer=id===actor?serverModel(remote,playerKey,category(r.format),'all').personal:[];
+  const p={id:game,format:category(r.format),profile,actor:id,batch,until:Date.now()+5*60000,shown:false,key:null,beatPersonalBest:beatsPersonalBest(r,[...priorLocal,...previousServer]),status:player?'pending':hooks.consent?.()?'expired':'private'};
   pendingAnnouncements.set(game,p);created.push(p);
  }
  // Ne jamais attendre la transmission ou la lecture Firebase pour
