@@ -42,3 +42,6 @@
 }
 
 
+
+.rec-table .rec-date{display:block;font-size:.73em;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums;color:#536174;margin-top:2px}
+.rec-new .rec-date{color:inherit}

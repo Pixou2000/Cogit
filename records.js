@@ -1,4 +1,4 @@
-/* Cogiku V2.7.0 — records personnels et communautaires. */
+/* Cogiku V2.7.0.2 — records personnels et communautaires. */
 (()=>{'use strict';
 const GROUPS=[['2x3','3x2'],['3x3'],['3x4','4x3'],['4x4'],['4x5','5x4'],['5x5'],['5x6']];
 const PERIODS=[['7','7 jours'],['30','30 jours'],['12m','12 mois'],['all','Toujours']];
@@ -10,7 +10,7 @@ function personalRows(games,attempts,pseudo,renumber=id=>id){
  for(const g of games){
   const gridId=renumber(g.libraryGridId),date=Date.parse(g.date),attempt=attempts.get(g.id);
   if(g.outcome!==undefined&&g.outcome!=='won')continue;
-  if(g.gameMode&&g.gameMode!=='individual'&&!g.dailyDate)continue;
+  // Toute grille gagnée est éligible indépendamment de son mode.
   if(typeof gridId!=='string'||!/^\d+x\d+-\d{4,}$/.test(gridId)||gridId.split('-')[0]!==g.format||!category(g.format))continue;
   // Ne pas inventer les critères inconnus des anciennes données.
   if(![g.timeMs,attempt,g.aids,g.errors].every(Number.isSafeInteger)||g.timeMs<=0||attempt<1||g.aids<0||g.errors<0||!Number.isFinite(date)||typeof g.id!=='string'||!g.id)continue;
@@ -63,7 +63,7 @@ const hashOK=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 function decodeSnapshot(payload){
  const data=typeof payload==='string'?JSON.parse(payload):payload;
  if(data?.version!=='records-real-prod-v1'||!Number.isSafeInteger(data.generatedAt)||data.generatedAt<=0||!data.periods)throw Error('Snapshot invalide.');
- const validRow=(r,format,total)=>r&&hashOK(r.id)&&hashOK(r.playerKey)&&typeof r.pseudo==='string'&&r.pseudo.length>0&&typeof r.gridId==='string'&&/^\d+x\d+-\d{4,}$/.test(r.gridId)&&category(r.gridId.split('-')[0])===format&&[r.rank,r.attempt,r.aids,r.errors,r.timeMs].every(Number.isSafeInteger)&&r.rank>=1&&r.rank<=total&&r.attempt>=1&&r.aids>=0&&r.errors>=0&&r.timeMs>=1;
+ const validRow=(r,format,total)=>r&&hashOK(r.id)&&hashOK(r.playerKey)&&typeof r.pseudo==='string'&&r.pseudo.length>0&&typeof r.gridId==='string'&&/^\d+x\d+-\d{4,}$/.test(r.gridId)&&category(r.gridId.split('-')[0])===format&&[r.rank,r.attempt,r.aids,r.errors,r.timeMs].every(Number.isSafeInteger)&&r.rank>=1&&r.rank<=total&&r.attempt>=1&&r.aids>=0&&r.errors>=0&&r.timeMs>=1&&(r.day===undefined||typeof r.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.day)&&new Date(r.day+'T00:00:00Z').toISOString().slice(0,10)===r.day);
  for(const [period] of PERIODS)for(const [format] of GROUPS){
   const d=data.periods[period]?.[format];
   if(!d||!Number.isSafeInteger(d.total)||d.total<0||!Array.isArray(d.top50)||d.top50.length!==Math.min(50,d.total)||!d.personal||Array.isArray(d.personal))throw Error('Catégorie invalide.');
@@ -114,6 +114,14 @@ function time(ms){
  const sec=Math.floor(ms/1000),h=Math.floor(sec/3600),m=Math.floor(sec/60)%60,s=sec%60;
  return (h?h+':':'')+String(m).padStart(2,'0')+"'"+String(s).padStart(2,'0')+'"';
 }
+// Le serveur ne publie que le jour (Europe/Paris), sans heure.
+function compactDate(row){
+ if(typeof row.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(row.day)){
+  const [y,m,d]=row.day.split('-');return d+'/'+m+'/'+y.slice(-2);
+ }
+ if(Number.isFinite(row.date)&&row.date>0)return new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'2-digit'}).format(row.date);
+ return '—';
+}
 function renderTable(rows,personal,focus=state.focus){
  const table=node('table',undefined,'rec-table');
  const head=table.createTHead().insertRow();
@@ -128,6 +136,7 @@ function renderTable(rows,personal,focus=state.focus){
   const name=tr.insertCell();
   if(!personal)name.append(node('strong',r.pseudo,'rec-pseudo'));
   name.append(node('span',hooks.gridName(r.gridId),'rec-grid'));
+  name.append(node('span',compactDate(r),'rec-date'));
   const result=tr.insertCell();
   const meta=node('small',undefined,'rec-meta');
   const attempt=node('span',String(r.attempt)),errors=node('span',String(r.errors)),aids=node('span',String(r.aids));
