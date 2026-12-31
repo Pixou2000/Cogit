@@ -21,7 +21,7 @@
 .rec-table small{color:#536174;font-size:.73em;white-space:nowrap}
 .rec-table .rec-time{white-space:nowrap}
 .rec-grid{white-space:nowrap;font-size:.83em}
-.rec-pseudo{font-size:.83em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-table .rec-pseudo{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15;color:inherit;margin-top:2px}
 .rec-new{background:#d7f0df;color:#116c3e}
 .rec-new .rec-meta,.rec-new .rec-community-rank{color:#116c3e}
 .rec-mine{background:#e4edfa}
@@ -45,3 +45,20 @@
 
 .rec-table .rec-date{display:block;font-size:.73em;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums;color:#536174;margin-top:2px}
 .rec-new .rec-date{color:inherit}
+
+/* Two-line ranks and players: keep identical vertical rhythm on both sides. */
+.rec-table.rec-community th:first-child{width:29%}
+.rec-table.rec-community th:last-child{width:36%}
+.rec-table .rec-community-rank{line-height:1.15;margin-top:2px}
+.rec-full .rec-table.rec-community th:first-child{width:30%}
+.rec-full .rec-table.rec-community th:last-child{width:35%}
+@media(max-width:480px){
+ .rec-table.rec-community th:first-child{width:29%}
+ .rec-table.rec-community th:last-child{width:36%}
+}
+
+/* Warm personal list versus cool community list. Preserve record highlights. */
+.rec-table:not(.rec-community) thead{background:#f4ead5}
+.rec-table:not(.rec-community) tbody tr:not(.rec-new):not(.rec-mine){background:#fff8e9}
+.rec-table.rec-community thead{background:#e5edf8}
+.rec-table.rec-community tbody tr:not(.rec-new):not(.rec-mine){background:#f1f5fb}

@@ -1,4 +1,4 @@
-/* Cogiku V2.7.0.2 — records personnels et communautaires. */
+/* Cogiku V2.7.0.3 — records personnels et communautaires. */
 (()=>{'use strict';
 const GROUPS=[['2x3','3x2'],['3x3'],['3x4','4x3'],['4x4'],['4x5','5x4'],['5x5'],['5x6']];
 const PERIODS=[['7','7 jours'],['30','30 jours'],['12m','12 mois'],['all','Toujours']];
@@ -123,9 +123,9 @@ function compactDate(row){
  return '—';
 }
 function renderTable(rows,personal,focus=state.focus){
- const table=node('table',undefined,'rec-table');
+ const table=node('table',undefined,'rec-table'+(personal?'':' rec-community'));
  const head=table.createTHead().insertRow();
- for(const h of ['Rg',personal?'Grille':'Joueur / grille','Jeu'])head.append(node('th',h));
+ for(const h of ['Rg','Grille','Jeu']){const th=node('th',h);if(!personal&&h==='Rg')th.setAttribute('aria-label','Rang et pseudo');head.append(th);}
  const body=table.createTBody();
  for(const r of rows){
   const tr=body.insertRow(),highlight=r.mine&&r.id===focus;
@@ -133,8 +133,8 @@ function renderTable(rows,personal,focus=state.focus){
   else if(r.mine&&!personal)tr.className='rec-mine';
   const rankCell=tr.insertCell();rankCell.append(node('strong',String(personal?r.personalRank:r.rank)));
   if(personal)rankCell.append(node('small',Number.isInteger(r.rank)?'('+r.rank+')':'—','rec-community-rank'));
+  else{const pseudo=node('small',r.pseudo,'rec-pseudo');pseudo.setAttribute('title',r.pseudo);rankCell.append(pseudo);}
   const name=tr.insertCell();
-  if(!personal)name.append(node('strong',r.pseudo,'rec-pseudo'));
   name.append(node('span',hooks.gridName(r.gridId),'rec-grid'));
   name.append(node('span',compactDate(r),'rec-date'));
   const result=tr.insertCell();
