@@ -363,7 +363,7 @@ function renderRanking(body){
  if(!rankState||rankState.loading&&!rankState.result){body.append(node('p',ownResult(selectedDate)?.pending?'Enregistrement du résultat…':'Chargement du classement…'));return;}
  if(rankState.error){body.append(node('p',rankState.error),button('Réessayer',()=>loadRanking()));return;}
  const r=rankState.result;body.append(node('p',r.total+' joueur(s) classé(s)'));const reload=button('Actualiser',()=>loadRanking());reload.disabled=!!rankState.loading;const controls=node('div');controls.className='daily-ranking-controls';controls.append(reload,button(rankComparison?'Classement':'Comparaison par grille',()=>{rankComparison=!rankComparison;renderDialog()}));body.append(controls);if(rankState.loading||rankState.offline)body.append(node('p',rankState.loading?'Actualisation du dernier classement consulté…':'Dernier classement consulté · hors connexion'));
- if(window.CogitFirebase?.available()&&navigator.onLine&&!rankState.loading&&!rankState.offline){
+ if(window.CDLAdmin?.()&&window.CogitFirebase?.available()&&navigator.onLine&&!rankState.loading&&!rankState.offline){
    controls.append(button('Vérifier sur Sheets',()=>loadRanking(true)));
    const source=r.source==='Firebase'?'Firebase · '+r.read_ms+' ms · synchronisé à '+new Date(r.published_at).toLocaleTimeString('fr-FR',{timeZone:'Europe/Paris'}):r.source==='Fin du défi'?'Classement reçu avec le résultat · aucune lecture supplémentaire':'Apps Script · '+(r.read_ms??'—')+' ms · préparation ou secours';
    const status=node('p',source);status.className='daily-comparison-legend';body.append(status);
@@ -405,9 +405,11 @@ function renderDialog(){
 function open(which,date=null){
  currentIdentity();if(dialog?.open||homeBusy)return;rankComparison=false;view=which;selectedDate=date;returnView='history';rankState=null;rankSeq++;
  const d=node('dialog');dialog=d;d.className='grid-share-dialog';
- const title=node('h2');title.className='daily-title';d.append(title);
+ const heading=node('div');heading.className='daily-dialog-header';
+ const title=node('h2');title.className='daily-title';
+ const close=button('Fermer',()=>d.close());heading.append(title,close);d.append(heading);
  const body=node('div');body.className='daily-content';const status=node('p','');status.className='daily-status';status.setAttribute('role','status');
- const close=button('Fermer',()=>d.close());d.append(body,status,close);
+ d.append(body,status);
  document.body.append(d);d.addEventListener('close',()=>{d.remove();if(dialog===d){dialog=null;rankSeq++}});d.showModal();renderDialog();if(which==='ranking')loadRanking();
  if(navigator.onLine&&which!=='ranking')refresh(false).catch(e=>{if(dialog===d)status.textContent=e.message;});
 }

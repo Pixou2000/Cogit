@@ -1,4 +1,4 @@
-/* Cogiku V2.7.0.6 — records personnels et communautaires. */
+/* Cogiku V2.7.0.8 — records personnels et communautaires. */
 (()=>{'use strict';
 const GROUPS=[['2x3','3x2'],['3x3'],['3x4','4x3'],['4x4'],['4x5','5x4'],['5x5'],['5x6']];
 const PERIODS=[['7','7 jours'],['30','30 jours'],['12m','12 mois'],['all','Toujours']];
@@ -166,7 +166,10 @@ function render(){
  const isNew=state.focus!==null;
  const title=isNew?'Nouveau record !':'Records de grilles';
  const content=node('div',undefined,'rec-content');
- content.append(node('h2',title,'rec-title'+(isNew?' rec-title-new':'')));
+ const titleNode=node('h2',title,'rec-title'+(isNew?' rec-title-new':''));
+ if(state.view==='full'){
+  const topbar=node('div',undefined,'rec-topbar');topbar.append(titleNode,button('Fermer',()=>dialog.close()));content.append(topbar);
+ }else content.append(titleNode);
  const banner=node('p','Records personnels et classements communautaires.','rec-banner');content.append(banner);
  if(state.announcements.length>1){
   const nav=node('div',undefined,'rec-controls');
@@ -210,10 +213,14 @@ function render(){
  const actions=node('div',undefined,'rec-controls');
  actions.append(button(state.view==='full'?'Retour aux deux listes':'Voir le Top 50',()=>{state.view=state.view==='both'?'full':'both';render()}));
  actions.append(button('Actualiser',()=>{load(true);render()}));
- actions.append(button('Fermer',()=>dialog.close()));content.append(actions);
- const sourceLabel=source==='firebase'?'Firebase · '+readMs+' ms':source==='pending'?'Connexion Firebase…':remote?'Firebase indisponible — dernier instantané affiché':'Firebase indisponible — aucun classement communautaire chargé';
- if(remote)content.append(node('p','Classements calculés le '+new Date(remote.generatedAt).toLocaleString('fr-FR'),'rec-legend'));
- content.append(node('p',sourceLabel,'rec-legend'));
+ if(state.view!=='full')actions.append(button('Fermer',()=>dialog.close()));content.append(actions);
+ if(window.CDLAdmin?.()){
+  const sourceLabel=source==='firebase'?'Firebase · '+readMs+' ms':source==='pending'?'Connexion Firebase…':remote?'Firebase indisponible — dernier instantané affiché':'Firebase indisponible — aucun classement communautaire chargé';
+  if(remote)content.append(node('p','Classements calculés le '+new Date(remote.generatedAt).toLocaleString('fr-FR'),'rec-legend'));
+  content.append(node('p',sourceLabel,'rec-legend'));
+ }else if(source==='local'){
+  content.append(node('p',remote?'Classement communautaire indisponible — dernier classement affiché.':'Classement communautaire indisponible.','rec-legend'));
+ }
  dialog.replaceChildren(content);
  const focusRow=dialog.querySelector('.rec-new');if(state.view==='full'&&focusRow)focusRow.scrollIntoView({block:'nearest'});
 }
