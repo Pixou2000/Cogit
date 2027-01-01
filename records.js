@@ -1,4 +1,4 @@
-/* Cogiku V2.7.0.15 — records personnels et communautaires. */
+/* Cogiku V2.7.0.16 — records personnels et communautaires. */
 (()=>{'use strict';
 const GROUPS=[['2x3','3x2'],['3x3'],['3x4','4x3'],['4x4'],['4x5','5x4'],['5x5'],['5x6']];
 const PERIODS=[['7','7 jours'],['30','30 jours'],['12m','12 mois'],['all','Toujours']];
