@@ -23,7 +23,7 @@
 .rec-table .rec-pseudo{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15;color:inherit;margin-top:2px}
 .rec-new{background:#d7f0df;color:#116c3e}
 .rec-new .rec-meta,.rec-new .rec-community-rank{color:#116c3e}
-.rec-mine{background:#e4edfa}
+.rec-mine{background:#fff8e9}
 .rec-empty{color:#687587}
 @media(max-width:480px){
  .rec-dialog{width:calc(100vw - 10px);padding:9px}
