@@ -162,7 +162,10 @@ function mergeRecords(root,own,key){
  for(const period of RECORD_PERIODS){
   periods[period]={};
   for(const format of RECORD_FORMATS){
-   const d=root.periods[period]?.[format],rows=own?own.periods[period]?.[format]:[];
+   const d=root.periods[period]?.[format],legacy=own?own.periods[period]?.[format]:[];
+   const extra=own?.extraPeriods?own.extraPeriods[period]?.[format]:[];
+   assert(Array.isArray(legacy)&&legacy.length<=10&&Array.isArray(extra)&&extra.length<=40&&(!extra.length||legacy.length===10),'Classement personnel invalide.');
+   const rows=[...legacy,...extra];
    assert(d&&Number.isSafeInteger(d.total)&&Array.isArray(d.top50)&&!('personal' in d)&&Array.isArray(rows)&&rows.every(r=>r.playerKey===key),'Catégorie records invalide.');
    periods[period][format]={total:d.total,top50:d.top50,personal:rows.length?{[key]:rows}:{}};
   }

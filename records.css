@@ -75,7 +75,7 @@
 
 /* Défilement autonome : dix lignes visibles, cinquante accessibles. */
 .rec-table tbody tr{height:3.35em}
-.rec-community-scroll{overflow-y:auto;overflow-x:hidden;max-height:31rem;scrollbar-width:thin;min-width:0}
-.rec-community-scroll thead{position:sticky;top:0;z-index:1}
+.rec-personal-scroll,.rec-community-scroll{overflow-y:auto;overflow-x:hidden;max-height:31rem;scrollbar-width:thin;min-width:0}
+.rec-personal-scroll thead,.rec-community-scroll thead{position:sticky;top:0;z-index:1}
 .rec-scroll-hint{margin:4px 0 0;text-align:center;color:#526174;font-size:.73rem}
-.rec-community-scroll:focus-visible{outline:2px solid #185994;outline-offset:1px}
+.rec-personal-scroll:focus-visible,.rec-community-scroll:focus-visible{outline:2px solid #185994;outline-offset:1px}

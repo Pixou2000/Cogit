@@ -1,8 +1,8 @@
-/* Cogiku V2.7.0.13 — records personnels et communautaires. */
+/* Cogiku V2.7.0.14 — records personnels et communautaires. */
 (()=>{'use strict';
 const GROUPS=[['2x3','3x2'],['3x3'],['3x4','4x3'],['4x4'],['4x5','5x4'],['5x5'],['5x6']];
 const PERIODS=[['7','7 jours'],['30','30 jours'],['12m','12 mois'],['all','Toujours']];
-const DAY=86400000, MINE='local-profile';
+const DAY=86400000, MINE='local-profile', PERSONAL_LIMIT=50, ANNOUNCE_PERSONAL_LIMIT=10;
 const category=format=>GROUPS.find(g=>g.includes(format))?.[0]||null;
 const label=format=>GROUPS.find(g=>g[0]===format)?.join(' / ').replaceAll('x','×')||'';
 function personalRows(games,attempts,pseudo,renumber=id=>id){
@@ -40,7 +40,7 @@ function rank(rows,format,period,now){
 }
 function model(own,others,format,period,now){
  const community=rank([...own,...others],format,period,now);
- const personal=community.filter(r=>r.mine).slice(0,10).map((r,i)=>({...r,personalRank:i+1}));
+ const personal=community.filter(r=>r.mine).slice(0,PERSONAL_LIMIT).map((r,i)=>({...r,personalRank:i+1}));
  return {personal,community,top50:community.slice(0,50)};
 }
 function window10(top50,focus){
@@ -54,7 +54,7 @@ function qualifying(own,others,ids,now){
  for(const [format] of GROUPS){
   const m=model(own,others,format,'all',now);
   for(const r of m.community){
-   if(r.mine&&selected.has(r.id)&&(r.rank<=50||m.personal.some(p=>p.id===r.id)))found.push({format,id:r.id});
+   if(r.mine&&selected.has(r.id)&&(r.rank<=50||m.personal.some(p=>p.id===r.id&&p.personalRank<=ANNOUNCE_PERSONAL_LIMIT)))found.push({format,id:r.id});
   }
  }
  return found;
@@ -69,7 +69,7 @@ function decodeSnapshot(payload){
   if(!d||!Number.isSafeInteger(d.total)||d.total<0||!Array.isArray(d.top50)||d.top50.length!==Math.min(50,d.total)||!d.personal||Array.isArray(d.personal))throw Error('Catégorie invalide.');
   if(!d.top50.every((r,i)=>validRow(r,format,d.total)&&r.rank===i+1))throw Error('Top 50 invalide.');
   for(const [k,rows] of Object.entries(d.personal)){
-   if(!hashOK(k)||!Array.isArray(rows)||!rows.length||rows.length>10||!rows.every((r,i)=>validRow(r,format,d.total)&&r.playerKey===k&&(i===0||rows[i-1].rank<r.rank)))throw Error('Top 10 invalide.');
+   if(!hashOK(k)||!Array.isArray(rows)||!rows.length||rows.length>PERSONAL_LIMIT||!rows.every((r,i)=>validRow(r,format,d.total)&&r.playerKey===k&&(i===0||rows[i-1].rank<r.rank)))throw Error('Top personnel invalide.');
   }
  }
  return data;
@@ -78,7 +78,11 @@ function serverModel(data,playerKey,format,period){
  const d=data?.periods?.[period]?.[format];
  if(!d)return {personal:[],community:[],top50:[]};
  const top50=d.top50.map(r=>({...r,mine:r.playerKey===playerKey}));
- const personal=(Object.prototype.hasOwnProperty.call(d.personal,playerKey)?d.personal[playerKey]:[]).map((r,i)=>({...r,mine:true,personalRank:i+1}));
+ // Compatibilité pendant la mise à jour serveur : récupérer aussi les
+ // propres lignes du Top 50 communautaire, même avec l'ancien Top 10.
+ const own=Object.prototype.hasOwnProperty.call(d.personal,playerKey)?d.personal[playerKey]:[];
+ const personal=[...new Map([...own,...top50.filter(r=>r.mine)].map(r=>[r.gridId,r])).values()]
+  .sort((a,b)=>a.rank-b.rank).slice(0,PERSONAL_LIMIT).map((r,i)=>({...r,mine:true,personalRank:i+1}));
  return {personal,community:top50,top50};
 }
 // Le classement communautaire reste strictement le résultat publié. La
@@ -103,7 +107,7 @@ function personalModel(data,playerKey,format,period,local,now){
  const sorted=[...combined.values()].sort((a,b)=>scoreCompare(a,b)||
    (a.published&&b.published?a.rank-b.rank:a.published!==b.published?(a.published?-1:1):
    a.date-b.date||a.id.localeCompare(b.id)));
- return {...server,personal:sorted.slice(0,10).map((r,i)=>({...r,personalRank:i+1}))};
+ return {...server,personal:sorted.slice(0,PERSONAL_LIMIT).map((r,i)=>({...r,personalRank:i+1}))};
 }
 const core={GROUPS,PERIODS,category,label,personalRows,cutoff,compare,rank,model,window10,qualifying,decodeSnapshot,serverModel,personalModel,confirmed,beatsPersonalBest};
 if(typeof module!=='undefined'&&module.exports){module.exports=core;return;}
@@ -112,7 +116,7 @@ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefi
 const button=(text,action)=>{const b=node('button',text);b.type='button';b.onclick=action;return b};
 let hooks,dialog=null,remote=null,loading=null,requestVersion=0,source='local',readMs=null,actor=null,playerKey=null;
 let pendingAnnouncements=new Map(),polling=false,lastPoll=0,timer=null;
-let recordGridRequest=null,scrollObserver=null,scrollKey=null,scrollFocus=null;
+let recordGridRequest=null,scrollObserver=null,scrollKey=null,scrollFocus={};
 const state={format:'2x3',period:'all',focus:null,announcements:[],current:0};
 function myRows(){
  const games=hooks.games(),attempts=hooks.attempts(games);
@@ -173,7 +177,7 @@ function renderTable(rows,personal,focus=state.focus,emptyText='Aucun record.'){
  return table;
 }
 // Mesurer dix lignes réelles (y compris les critères encadrés et les dates).
-function sizeCommunityScroll(scroller,table){
+function sizeRecordsScroll(scroller,table){
  if(!table.rows||!scroller.style)return;
  const end=table.rows[Math.min(10,table.rows.length-1)];
  if(end)scroller.style.maxHeight=Math.ceil(end.getBoundingClientRect().bottom-table.getBoundingClientRect().top)+'px';
@@ -191,7 +195,7 @@ function render(){
  // son identifiant haché dans le classement serveur. Garder la surbrillance.
  const focus=item?.key&&[...m.personal,...m.top50].some(r=>r.mine&&r.id===item.key)?item.key:state.focus;
  const isNew=state.focus!==null;
- const title=isNew?'Nouveau record !':'Records de grilles';
+ const title=isNew?'Nouveau record ! · Top 50':'Records de grilles · Top 50';
  const content=node('div',undefined,'rec-content');
  const titleNode=node('h2',title,'rec-title'+(isNew?' rec-title-new':''));
  const topbar=node('div',undefined,'rec-topbar');topbar.append(titleNode,button('Fermer',()=>dialog.close()));content.append(topbar);
@@ -211,7 +215,7 @@ function render(){
  controls.append(format,period);content.append(controls);
  if(isNew){
   const community=m.community.find(r=>r.mine&&r.id===focus),personal=m.personal.find(r=>r.id===focus);
-  const ranks=[personal?'Personnel : '+personal.personalRank+' / 10':null,community&&community.rank<=50?'Communauté : '+community.rank+' / 50':null].filter(Boolean).join(' · ');
+  const ranks=[personal?'Personnel : '+personal.personalRank+' / 50':null,community&&community.rank<=50?'Communauté : '+community.rank+' / 50':null].filter(Boolean).join(' · ');
   if(ranks)content.append(node('p',ranks,'rec-ranks'));
   if(item&&!Number.isInteger(personal?.rank)&&!community){
    const note=item.status==='pending'?'Rang communautaire en cours de calcul…':item.status==='private'?'Record personnel non partagé.':item.status==='expired'?'Rang communautaire non confirmé. Consulte Records ultérieurement.':null;
@@ -220,11 +224,15 @@ function render(){
  }
  const legend=node('p','Temps de jeu · tentative / erreurs / aides','rec-legend');content.append(legend);
  const columns=node('div',undefined,'rec-columns');
- const personal=node('section',undefined,'rec-section');personal.append(node('h3','Personnel · 10'),renderTable(m.personal,true,focus));
+ const personal=node('section',undefined,'rec-section');
+ const personalScroll=node('div',undefined,'rec-personal-scroll');
+ personalScroll.setAttribute('tabindex','0');personalScroll.setAttribute('role','region');personalScroll.setAttribute('aria-label','Classement personnel, jusqu’à 50 places');
+ const personalTable=renderTable(m.personal,true,focus);personalScroll.append(personalTable);
+ personal.append(node('h3','Personnel'),personalScroll);
  columns.append(personal);
  const community=node('section',undefined,'rec-section');
  const communityLoading=source==='pending';
- const communityTitle=node('h3','Communauté · 50');
+ const communityTitle=node('h3','Communauté');
  if(communityLoading){
   const hourglass=node('span','⌛','rec-hourglass');hourglass.setAttribute('role','status');hourglass.setAttribute('aria-label','Chargement du classement communautaire');communityTitle.append(hourglass);
  }
@@ -233,8 +241,9 @@ function render(){
  scroller.setAttribute('tabindex','0');scroller.setAttribute('role','region');scroller.setAttribute('aria-label','Classement communautaire, jusqu’à 50 places');
  const table=renderTable(m.top50,false,focus,emptyText);scroller.append(table);
  community.append(communityTitle,scroller);
- if(m.top50.length>10)community.append(node('p','Défiler pour voir la suite ↓','rec-scroll-hint'));
+
  columns.append(community);content.append(columns);
+ if(m.personal.length>10||m.top50.length>10)content.append(node('p','Défiler dans chaque liste pour voir la suite ↓','rec-scroll-hint'));
  content.append(node('p','( ) : rang communautaire, même au-delà de 50. — : performance non classée dans la communauté.','rec-legend'));
  const actions=node('div',undefined,'rec-controls');
  actions.append(button('Actualiser',()=>{load(true);render()}));content.append(actions);
@@ -247,28 +256,34 @@ function render(){
  }
  // Une actualisation conserve la position ; un nouveau filtre repart du début.
  const key=JSON.stringify([profileIdentity(),state.format,state.period,state.focus]);
- const oldScroll=dialog.querySelector('.rec-community-scroll');
- const keep=oldScroll&&key===scrollKey;
- const previousTop=keep?oldScroll.scrollTop||0:0;
- const newRank=m.top50.find(r=>r.mine&&r.id===focus)?.rank;
- const focusKey=newRank?key+'|'+newRank:null;
+ const lists=[
+  {name:'personal',scroller:personalScroll,table:personalTable,rank:m.personal.find(r=>r.id===focus)?.personalRank},
+  {name:'community',scroller,table,rank:m.top50.find(r=>r.mine&&r.id===focus)?.rank}
+ ];
+ const keep=key===scrollKey;
+ for(const list of lists)list.oldTop=keep?(dialog.querySelector('.rec-'+list.name+'-scroll')?.scrollTop||0):0;
  scrollObserver?.disconnect();scrollObserver=null;
  dialog.replaceChildren(content);
- sizeCommunityScroll(scroller,table);
- scroller.scrollTop=previousTop;
- // Lors de la confirmation d'un record hors des dix premiers, le rendre visible
- // dans le tableau seul, sans déplacer le classement personnel ni la fenêtre.
- if(focusKey&&(!keep||focusKey!==scrollFocus)&&newRank>10){
-  const row=table.rows?.[newRank];
-  if(row&&scroller.getBoundingClientRect){
-   const header=table.rows[0].getBoundingClientRect().height;
-   const box=scroller.getBoundingClientRect(),r=row.getBoundingClientRect();
-   scroller.scrollTop=Math.max(0,scroller.scrollTop+r.top-box.top-header-(scroller.clientHeight-header-r.height)/2);
+ const nextFocus={};
+ for(const list of lists){
+  const {name,scroller,table,rank}=list;
+  sizeRecordsScroll(scroller,table);scroller.scrollTop=list.oldTop;
+  const focusKey=rank?key+'|'+rank:null;
+  // Centrer chaque nouvelle performance sans déplacer l'autre tableau.
+  if(focusKey&&(!keep||focusKey!==scrollFocus[name])&&rank>10){
+   const row=table.rows?.[rank];
+   if(row&&scroller.getBoundingClientRect){
+    const header=table.rows[0].getBoundingClientRect().height;
+    const box=scroller.getBoundingClientRect(),r=row.getBoundingClientRect();
+    scroller.scrollTop=Math.max(0,scroller.scrollTop+r.top-box.top-header-(scroller.clientHeight-header-r.height)/2);
+   }
   }
+  nextFocus[name]=focusKey;
  }
- scrollKey=key;scrollFocus=focusKey;
+ scrollKey=key;scrollFocus=nextFocus;
  if(typeof ResizeObserver==='function'){
-  scrollObserver=new ResizeObserver(()=>sizeCommunityScroll(scroller,table));scrollObserver.observe(table);
+  scrollObserver=new ResizeObserver(()=>{for(const {scroller,table} of lists)sizeRecordsScroll(scroller,table)});
+  for(const {table} of lists)scrollObserver.observe(table);
  }
 }
 function identity(){try{return hooks?.identity?.()||null}catch{return null}}
@@ -294,7 +309,7 @@ function load(force=false){
 function open(refresh=true,celebrate=false){
  if(!dialog){
   dialog=node('dialog',undefined,'rec-dialog'+(celebrate?' celebration-confetti':''));document.body.append(dialog);
-  dialog.addEventListener('close',()=>{if(recordGridRequest?.owner===dialog)recordGridRequest=null;scrollObserver?.disconnect();scrollObserver=null;scrollKey=null;scrollFocus=null;dialog.remove();dialog=null;state.focus=null;state.announcements=[]});
+  dialog.addEventListener('close',()=>{if(recordGridRequest?.owner===dialog)recordGridRequest=null;scrollObserver?.disconnect();scrollObserver=null;scrollKey=null;scrollFocus={};dialog.remove();dialog=null;state.focus=null;state.announcements=[]});
   dialog.showModal();
  }
  if(refresh)load(true);render();
@@ -312,7 +327,7 @@ function confirmed(data,key,ids){
  const found=[];
  for(const [format] of GROUPS){
   const m=serverModel(data,key,format,'all');
-  const rows=new Map([...m.personal,...m.top50.filter(r=>r.mine)].map(r=>[r.id,r]));
+  const rows=new Map([...m.personal.slice(0,ANNOUNCE_PERSONAL_LIMIT),...m.top50.filter(r=>r.mine)].map(r=>[r.id,r]));
   for(const id of ids)if(rows.has(id))found.push({format,id});
  }
  return found;
@@ -326,7 +341,7 @@ function deliver(){
  const personal=myRows(),activeRemote=id===actor?remote:null,activeKey=id===actor?playerKey:null;
  const found=items.filter(p=>{
   const m=personalModel(activeRemote,activeKey,p.format,'all',personal,now);
-  return m.personal.some(r=>r.id===p.id||(p.key&&r.id===p.key))||
+  return m.personal.some(r=>r.personalRank<=ANNOUNCE_PERSONAL_LIMIT&&(r.id===p.id||(p.key&&r.id===p.key)))||
     (p.status==='confirmed'&&m.top50.some(r=>r.mine&&r.id===p.key));
  });
  if(!found.length)return;
