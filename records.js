@@ -1,4 +1,4 @@
-/* Cogiku V2.7.0.12 — records personnels et communautaires. */
+/* Cogiku V2.7.0.13 — records personnels et communautaires. */
 (()=>{'use strict';
 const GROUPS=[['2x3','3x2'],['3x3'],['3x4','4x3'],['4x4'],['4x5','5x4'],['5x5'],['5x6']];
 const PERIODS=[['7','7 jours'],['30','30 jours'],['12m','12 mois'],['all','Toujours']];
@@ -112,8 +112,8 @@ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefi
 const button=(text,action)=>{const b=node('button',text);b.type='button';b.onclick=action;return b};
 let hooks,dialog=null,remote=null,loading=null,requestVersion=0,source='local',readMs=null,actor=null,playerKey=null;
 let pendingAnnouncements=new Map(),polling=false,lastPoll=0,timer=null;
-let recordGridRequest=null;
-const state={format:'2x3',period:'all',view:'both',focus:null,announcements:[],current:0};
+let recordGridRequest=null,scrollObserver=null,scrollKey=null,scrollFocus=null;
+const state={format:'2x3',period:'all',focus:null,announcements:[],current:0};
 function myRows(){
  const games=hooks.games(),attempts=hooks.attempts(games);
  return personalRows(games,attempts,hooks.pseudo(),hooks.renumber);
@@ -172,8 +172,14 @@ function renderTable(rows,personal,focus=state.focus,emptyText='Aucun record.'){
  if(!rows.length){const td=body.insertRow().insertCell();td.colSpan=3;td.className='rec-empty';td.textContent=emptyText;}
  return table;
 }
+// Mesurer dix lignes réelles (y compris les critères encadrés et les dates).
+function sizeCommunityScroll(scroller,table){
+ if(!table.rows||!scroller.style)return;
+ const end=table.rows[Math.min(10,table.rows.length-1)];
+ if(end)scroller.style.maxHeight=Math.ceil(end.getBoundingClientRect().bottom-table.getBoundingClientRect().top)+'px';
+}
 function switchFocus(n){
- state.current=n;const item=state.announcements[n];state.format=item.format;state.focus=item.id;state.period='all';state.view='both';render();
+ state.current=n;const item=state.announcements[n];state.format=item.format;state.focus=item.id;state.period='all';render();
 }
 function render(){
  if(!dialog?.open)return;
@@ -188,9 +194,7 @@ function render(){
  const title=isNew?'Nouveau record !':'Records de grilles';
  const content=node('div',undefined,'rec-content');
  const titleNode=node('h2',title,'rec-title'+(isNew?' rec-title-new':''));
- if(state.view==='full'){
-  const topbar=node('div',undefined,'rec-topbar');topbar.append(titleNode,button('Fermer',()=>dialog.close()));content.append(topbar);
- }else content.append(titleNode);
+ const topbar=node('div',undefined,'rec-topbar');topbar.append(titleNode,button('Fermer',()=>dialog.close()));content.append(topbar);
  const banner=node('p','Records personnels et classements communautaires.','rec-banner');content.append(banner);
  if(state.announcements.length>1){
   const nav=node('div',undefined,'rec-controls');
@@ -202,8 +206,8 @@ function render(){
  for(const [f] of GROUPS){const opt=node('option',label(f));opt.value=f;format.append(opt);}
  for(const [p,l] of PERIODS){const opt=node('option',l);opt.value=p;period.append(opt);}
  format.value=state.format;format.setAttribute('aria-label','Format');period.value=state.period;period.setAttribute('aria-label','Période');
- format.onchange=()=>{state.format=format.value;state.focus=null;state.announcements=[];state.view='both';render()};
- period.onchange=()=>{state.period=period.value;state.focus=null;state.announcements=[];state.view='both';render()};
+ format.onchange=()=>{state.format=format.value;state.focus=null;state.announcements=[];render()};
+ period.onchange=()=>{state.period=period.value;state.focus=null;state.announcements=[];render()};
  controls.append(format,period);content.append(controls);
  if(isNew){
   const community=m.community.find(r=>r.mine&&r.id===focus),personal=m.personal.find(r=>r.id===focus);
@@ -215,26 +219,25 @@ function render(){
   }
  }
  const legend=node('p','Temps de jeu · tentative / erreurs / aides','rec-legend');content.append(legend);
- const columns=node('div',undefined,'rec-columns'+(state.view==='full'?' rec-full':''));
- if(state.view==='both'){
-  const personal=node('section',undefined,'rec-section');personal.append(node('h3','Personnel · 10'),renderTable(m.personal,true,focus));
-  columns.append(personal);
- }
+ const columns=node('div',undefined,'rec-columns');
+ const personal=node('section',undefined,'rec-section');personal.append(node('h3','Personnel · 10'),renderTable(m.personal,true,focus));
+ columns.append(personal);
  const community=node('section',undefined,'rec-section');
- const shown=state.view==='full'?m.top50:window10(m.top50,focus);
  const communityLoading=source==='pending';
- const communityTitle=node('h3',state.view==='full'?'Communauté · Top 50':shown.length&&shown[0].rank!==1?'Communauté · '+shown[0].rank+'–'+shown.at(-1).rank:'Communauté · 10');
+ const communityTitle=node('h3','Communauté · 50');
  if(communityLoading){
   const hourglass=node('span','⌛','rec-hourglass');hourglass.setAttribute('role','status');hourglass.setAttribute('aria-label','Chargement du classement communautaire');communityTitle.append(hourglass);
  }
  const emptyText=communityLoading?'Chargement…':remote?'Aucun record.':'Classement indisponible.';
- community.append(communityTitle,renderTable(shown,false,focus,emptyText));
+ const scroller=node('div',undefined,'rec-community-scroll');
+ scroller.setAttribute('tabindex','0');scroller.setAttribute('role','region');scroller.setAttribute('aria-label','Classement communautaire, jusqu’à 50 places');
+ const table=renderTable(m.top50,false,focus,emptyText);scroller.append(table);
+ community.append(communityTitle,scroller);
+ if(m.top50.length>10)community.append(node('p','Défiler pour voir la suite ↓','rec-scroll-hint'));
  columns.append(community);content.append(columns);
- if(state.view==='both')content.append(node('p','( ) : rang communautaire, même au-delà de 50. — : performance non classée dans la communauté.','rec-legend'));
+ content.append(node('p','( ) : rang communautaire, même au-delà de 50. — : performance non classée dans la communauté.','rec-legend'));
  const actions=node('div',undefined,'rec-controls');
- actions.append(button(state.view==='full'?'Retour aux deux listes':'Voir le Top 50',()=>{state.view=state.view==='both'?'full':'both';render()}));
- actions.append(button('Actualiser',()=>{load(true);render()}));
- if(state.view!=='full')actions.append(button('Fermer',()=>dialog.close()));content.append(actions);
+ actions.append(button('Actualiser',()=>{load(true);render()}));content.append(actions);
  if(window.CDLAdmin?.()){
   const sourceLabel=source==='firebase'?'Firebase · '+readMs+' ms':source==='pending'?'Connexion Firebase…':remote?'Firebase indisponible — dernier instantané affiché':'Firebase indisponible — aucun classement communautaire chargé';
   if(remote)content.append(node('p','Classements calculés le '+new Date(remote.generatedAt).toLocaleString('fr-FR'),'rec-legend'));
@@ -242,8 +245,31 @@ function render(){
  }else if(source==='local'){
   content.append(node('p',remote?'Classement communautaire indisponible — dernier classement affiché.':'Classement communautaire indisponible.','rec-legend'));
  }
+ // Une actualisation conserve la position ; un nouveau filtre repart du début.
+ const key=JSON.stringify([profileIdentity(),state.format,state.period,state.focus]);
+ const oldScroll=dialog.querySelector('.rec-community-scroll');
+ const keep=oldScroll&&key===scrollKey;
+ const previousTop=keep?oldScroll.scrollTop||0:0;
+ const newRank=m.top50.find(r=>r.mine&&r.id===focus)?.rank;
+ const focusKey=newRank?key+'|'+newRank:null;
+ scrollObserver?.disconnect();scrollObserver=null;
  dialog.replaceChildren(content);
- const focusRow=dialog.querySelector('.rec-new');if(state.view==='full'&&focusRow)focusRow.scrollIntoView({block:'nearest'});
+ sizeCommunityScroll(scroller,table);
+ scroller.scrollTop=previousTop;
+ // Lors de la confirmation d'un record hors des dix premiers, le rendre visible
+ // dans le tableau seul, sans déplacer le classement personnel ni la fenêtre.
+ if(focusKey&&(!keep||focusKey!==scrollFocus)&&newRank>10){
+  const row=table.rows?.[newRank];
+  if(row&&scroller.getBoundingClientRect){
+   const header=table.rows[0].getBoundingClientRect().height;
+   const box=scroller.getBoundingClientRect(),r=row.getBoundingClientRect();
+   scroller.scrollTop=Math.max(0,scroller.scrollTop+r.top-box.top-header-(scroller.clientHeight-header-r.height)/2);
+  }
+ }
+ scrollKey=key;scrollFocus=focusKey;
+ if(typeof ResizeObserver==='function'){
+  scrollObserver=new ResizeObserver(()=>sizeCommunityScroll(scroller,table));scrollObserver.observe(table);
+ }
 }
 function identity(){try{return hooks?.identity?.()||null}catch{return null}}
 function load(force=false){
@@ -268,13 +294,13 @@ function load(force=false){
 function open(refresh=true,celebrate=false){
  if(!dialog){
   dialog=node('dialog',undefined,'rec-dialog'+(celebrate?' celebration-confetti':''));document.body.append(dialog);
-  dialog.addEventListener('close',()=>{if(recordGridRequest?.owner===dialog)recordGridRequest=null;dialog.remove();dialog=null;state.focus=null;state.announcements=[]});
+  dialog.addEventListener('close',()=>{if(recordGridRequest?.owner===dialog)recordGridRequest=null;scrollObserver?.disconnect();scrollObserver=null;scrollKey=null;scrollFocus=null;dialog.remove();dialog=null;state.focus=null;state.announcements=[]});
   dialog.showModal();
  }
  if(refresh)load(true);render();
 }
 function show(format=null){
- Object.assign(state,{format:category(format)||state.format,period:'all',view:'both',focus:null,announcements:[],current:0});
+ Object.assign(state,{format:category(format)||state.format,period:'all',focus:null,announcements:[],current:0});
  open();
 }
 async function hashId(value){
@@ -315,7 +341,7 @@ function deliver(){
  }
  if(!hooks.canAnnounce?.())return;
  for(const p of found)p.shown=true;
- Object.assign(state,{format:found[0].format,period:'all',view:'both',focus:found[0].id,announcements:found,current:0});
+ Object.assign(state,{format:found[0].format,period:'all',focus:found[0].id,announcements:found,current:0});
  open(false,found.some(p=>p.beatPersonalBest));
 }
 async function announce(ids){
